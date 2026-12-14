@@ -1,0 +1,6 @@
+# Stack settings for `staging`. Set the two required values before deploying:
+#   pulumi config set aws_account_id <account-id>
+#   pulumi config set vault_addr https://vault.example.internal:8200
+config:
+  rampart-infra:environment: staging
+  rampart-infra:aws_region: ap-south-1

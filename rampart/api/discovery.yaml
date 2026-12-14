@@ -1,0 +1,142 @@
+openapi: 3.1.0
+info:
+  title: Rampart Discovery API
+  version: 0.1.0
+  description: Discovery Engine API for leads and signals
+
+paths:
+  /api/discovery/leads:
+    get:
+      summary: List leads
+      operationId: listLeads
+      parameters:
+        - name: customer_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [new, queued, in_progress, exploited, not_exploitable, suppressed, pending_approval]
+        - name: order_by
+          in: query
+          schema:
+            type: string
+            enum: [priority, created_at]
+            default: created_at
+      responses:
+        "200":
+          description: Paginated list of leads
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadListResponse"
+        "400":
+          description: Invalid parameters
+        "401":
+          description: Unauthorized
+
+components:
+  schemas:
+    Signal:
+      type: object
+      required: [id, source, asset_id, asset_type, severity, description, detected_at, customer_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [config_drift, cve, siem, change_record]
+        asset_id:
+          type: string
+        asset_type:
+          type: string
+        severity:
+          type: number
+          minimum: 0.0
+          maximum: 10.0
+        description:
+          type: string
+        raw_payload:
+          type: object
+        detected_at:
+          type: string
+          format: date-time
+        customer_id:
+          type: string
+          format: uuid
+
+    Lead:
+      type: object
+      required: [id, version, signal_ids, customer_id, asset_id, exploit_hypothesis, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        signal_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        asset_id:
+          type: string
+        exploit_hypothesis:
+          type: string
+        exploitability_score:
+          type: number
+          minimum: 0.0
+          maximum: 1.0
+        blast_radius_score:
+          type: number
+          minimum: 0.0
+          maximum: 1.0
+        priority_score:
+          type: number
+          minimum: 0.0
+          maximum: 1.0
+        status:
+          type: string
+          enum: [new, queued, in_progress, exploited, not_exploitable, suppressed, pending_approval]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    LeadListResponse:
+      type: object
+      required: [leads, total, next_offset]
+      properties:
+        leads:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lead"
+        total:
+          type: integer
+        next_offset:
+          type: integer
+          nullable: true

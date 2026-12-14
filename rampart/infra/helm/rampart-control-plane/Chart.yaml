@@ -1,0 +1,6 @@
+apiVersion: v2
+name: rampart-control-plane
+description: Helm chart for Rampart control-plane service
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

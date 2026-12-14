@@ -1,0 +1,4 @@
+# pulumi-aws 6.x is built on Terraform AWS provider 5.x, matching the
+# original `hashicorp/aws ~> 5.0` constraint.
+pulumi>=3.0.0,<4.0.0
+pulumi-aws>=6.0.0,<7.0.0

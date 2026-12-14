@@ -1,0 +1,32 @@
+name: rampart-infra
+description: RAMPART platform infrastructure (VPC, EKS, ECR, IAM) - Python port of infra/terraform
+runtime:
+  name: python
+  options:
+    virtualenv: venv
+
+# Equivalent of the Terraform `backend "s3"` block. Pulumi keeps its state
+# under the `.pulumi/` prefix of this bucket, so it does not collide with the
+# old `rampart/terraform.tfstate` object.
+backend:
+  url: s3://rampart-terraform-state?region=ap-south-1
+
+config:
+  environment:
+    type: string
+    default: staging
+    description: Deployment environment (staging, prod-poc)
+  aws_region:
+    type: string
+    default: ap-south-1
+    description: AWS region (ap-south-1 for data residency)
+  aws_account_id:
+    type: string
+    description: AWS account ID
+  vault_addr:
+    type: string
+    description: HashiCorp Vault server address
+  evidence_db_endpoint:
+    type: string
+    default: ""
+    description: Postgres endpoint for the Evidence Ledger

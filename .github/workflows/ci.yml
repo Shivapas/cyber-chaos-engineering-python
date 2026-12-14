@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+env:
+  REGISTRY: ${{ secrets.ECR_REGISTRY_URL }}
+  SERVICES: "executor judge control-plane discovery credential-proxy evidence-ledger"
+
+jobs:
+  lint:
+    name: Lint (Ruff)
+    runs-on: [self-hosted, ap-south-1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check rampart/services/ rampart/libs/
+
+  typecheck:
+    name: Type Check (mypy)
+    runs-on: [self-hosted, ap-south-1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install mypy pydantic fastapi
+      - run: mypy rampart/libs/shared-types/models.py --ignore-missing-imports
+
+  test:
+    name: Test (pytest)
+    runs-on: [self-hosted, ap-south-1]
+    strategy:
+      matrix:
+        service: [executor, judge, control-plane, discovery, credential-proxy, evidence-ledger]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          pip install pytest pytest-asyncio httpx fastapi pydantic
+          pip install -r rampart/services/${{ matrix.service }}/requirements.txt
+      - name: Run tests
+        working-directory: rampart/services/${{ matrix.service }}
+        run: pytest tests/ -v --tb=short
+
+  build:
+    name: Build Docker images
+    runs-on: [self-hosted, ap-south-1]
+    strategy:
+      matrix:
+        service: [executor, judge, control-plane, discovery, credential-proxy, evidence-ledger]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v5
+        with:
+          context: rampart/services/${{ matrix.service }}
+          push: false
+          tags: rampart/${{ matrix.service }}:${{ github.sha }}
+
+  push-to-ecr:
+    name: Push to ECR
+    runs-on: [self-hosted, ap-south-1]
+    needs: [lint, typecheck, test, build]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    strategy:
+      matrix:
+        service: [executor, judge, control-plane, discovery, credential-proxy, evidence-ledger]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Login to ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: rampart/services/${{ matrix.service }}
+          push: true
+          tags: ${{ env.REGISTRY }}/rampart/${{ matrix.service }}:${{ github.sha }}
+
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: [self-hosted, ap-south-1]
+    needs: [push-to-ecr]
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      matrix:
+        service: [executor, judge, control-plane]
+        include:
+          - service: executor
+            chart: rampart-executor
+            namespace: rampart-system
+          - service: judge
+            chart: rampart-judge
+            namespace: rampart-system
+          - service: control-plane
+            chart: rampart-control-plane
+            namespace: rampart-system
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --name rampart-cluster --region ap-south-1
+      - name: Helm upgrade
+        run: |
+          helm upgrade --install ${{ matrix.chart }} \
+            rampart/infra/helm/${{ matrix.chart }} \
+            --namespace ${{ matrix.namespace }} \
+            --set image.tag=${{ github.sha }} \
+            --wait --timeout 5m

@@ -1,0 +1,126 @@
+openapi: 3.1.0
+info:
+  title: Rampart Evidence Ledger API
+  version: 0.1.0
+  description: Evidence Ledger API for run events and chain verification
+
+paths:
+  /api/evidence/{run_id}:
+    get:
+      summary: Get evidence events for a run
+      operationId: getEvidence
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Evidence events for the run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvidencePack"
+        "404":
+          description: Run not found
+
+  /api/evidence/{run_id}/verify:
+    get:
+      summary: Verify HMAC chain integrity for a run
+      operationId: verifyChain
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Chain verification result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChainVerifyResult"
+
+  /api/evidence/{run_id}/export:
+    get:
+      summary: Export evidence pack for a run
+      operationId: exportEvidence
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [json]
+            default: json
+      responses:
+        "200":
+          description: Exported evidence pack
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvidencePack"
+
+components:
+  schemas:
+    EvidenceEvent:
+      type: object
+      required: [id, run_id, customer_id, sequence, event_type, payload, hmac_hash, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        run_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          minimum: 1
+        event_type:
+          type: string
+        payload:
+          type: object
+        hmac_hash:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    EvidencePack:
+      type: object
+      required: [run_id, customer_id, chain_valid, events]
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        chain_valid:
+          type: boolean
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvidenceEvent"
+
+    ChainVerifyResult:
+      type: object
+      required: [valid]
+      properties:
+        valid:
+          type: boolean
+        broken_at_sequence:
+          type: integer
+          nullable: true
